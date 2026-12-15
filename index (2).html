@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>World Cup Marble Race 8</title>
+<meta name="claude:search" content="Jogo 3D de corrida de bolinhas com bandeiras de países, visto de cima, descendo uma pista azul cheia de pinos azul-marinho. Aperte começar, acompanhe o ranking ao vivo e os 4 primeiros avançam para a final. Parece os vídeos de marble race da Copa do Mundo.">
+<style>
+:root{--bg:#5f7396;--panel:#0d1424;--gold:#f2b705;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#3b4a66}}
+:root[data-theme="dark"]{--bg:#3b4a66}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:#fff;font:16px system-ui,sans-serif}
+main{max-width:460px;margin:auto;padding:10px}
+.panel{background:var(--panel);border-radius:18px;text-align:center;padding:10px 8px;margin-bottom:8px;border:1px solid #ffffff18}
+h1{margin:0;font-size:clamp(20px,6.4vw,30px);font-weight:900;letter-spacing:.5px;color:#dfe3ea}
+#sub{color:var(--gold);font-weight:900;font-size:clamp(12px,3.8vw,17px);letter-spacing:.5px}
+#flags{position:relative;padding:0;height:calc((min(100vw,460px) - 22px)*.112 + 36px)}
+.f{position:absolute;top:8px;width:11.2%;text-align:center;font-weight:900;transition:left .5s ease}.f.win i{border-color:#f2b705}
+.f i{display:block;aspect-ratio:1;border-radius:50%;border:3px solid #fff;box-shadow:0 2px 6px #0008}
+.f b{display:block;font-size:15px;margin-top:-4px;text-shadow:0 1px 3px #000}
+#view{position:relative;aspect-ratio:1080/1157;border-radius:14px;overflow:hidden;background:#6f89b4}
+canvas{width:100%;height:100%;display:block}
+#msg{position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;background:#0b1220b3;font-weight:900;font-size:22px;padding:20px;line-height:1.4}
+#pill{position:absolute;top:10px;left:50%;transform:translateX(-50%);display:none;align-items:center;gap:14px;background:#c5282c;border-radius:30px;padding:6px 26px 6px 8px;font-weight:900;font-size:clamp(16px,5vw,24px);z-index:2;box-shadow:0 3px 8px #0006;white-space:nowrap}#pill i{width:38px;height:38px;border-radius:50%;border:2px solid #fff}
+#pill.gold{background:#f2b705;color:#111;padding:8px 44px}#msg{background:none}
+#cd{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:40px;pointer-events:none;z-index:2}#cd b{font-size:clamp(90px,28vw,150px);line-height:1;color:#ffd92e;-webkit-text-stroke:6px #000;paint-order:stroke fill}#cd span{font-size:clamp(26px,8vw,40px);font-weight:900;color:#fff;-webkit-text-stroke:5px #000;paint-order:stroke fill}
+.card{border:4px solid #f2b705;border-radius:26px;background:#0b1220;padding:16px 28px;width:92%}.card i{display:block;width:26vw;max-width:110px;aspect-ratio:1;border-radius:50%;margin:0 auto 6px;border:3px solid #fff}.card h2{margin:0;color:#f2b705;font-size:clamp(30px,10vw,48px);font-weight:900}.card p{margin:4px 0;font-size:22px;font-weight:900}.card small{display:block;font-size:14px;color:#d5dbe6;line-height:1.4}
+.banner{margin:8px 0;padding:11px;border-radius:30px;background:var(--panel);color:var(--gold);text-align:center;font-weight:900;font-size:clamp(13px,4vw,18px)}
+.controls{display:flex;gap:8px;flex-wrap:wrap}
+button{flex:1;border:1px solid #64748b;background:#26364c;color:#fff;border-radius:12px;padding:12px 10px;font-weight:800;font-size:14px}
+button.primary{background:#2563eb;border-color:#2563eb}
+</style></head>
+<body><main>
+<div class="panel"><h1 id="title">WORLD CUP · ROUND OF 16</h1><div id="sub">16 COUNTRIES · 4 ADVANCE PER HEAT</div></div>
+<div class="panel" id="flags"></div>
+<div id="view"><canvas id="gl"></canvas><div id="pill"></div><div id="cd"></div><div id="msg"></div></div>
+<div class="banner">FULL TOURNAMENT ON THE CHANNEL</div>
+<div class="controls"><button class="primary" id="start">Começar corrida</button><button id="next">Próxima rodada</button><button id="cam">Câmera: auto</button><button id="reset">Reiniciar</button></div>
+</main>
+<script>
+(()=>{'use strict';
+const canvas=document.getElementById('gl'),gl=canvas.getContext('webgl',{antialias:true});
+if(!gl){document.getElementById('sub').textContent='WEBGL INDISPONÍVEL';return}
+const vs=`attribute vec3 p;attribute vec3 n;uniform mat4 mvp;uniform mat4 model;uniform mat3 rot;varying float light;varying vec3 surf;varying float up;
+void main(){surf=rot*normalize(p);up=n.z;vec3 N=normalize(mat3(model)*n);light=.5+.5*max(dot(N,normalize(vec3(-.3,.45,1.))),0.);gl_Position=mvp*vec4(p,1.);}`;
+const fs=`precision mediump float;uniform vec4 color;uniform float flagId;varying float light;varying vec3 surf;varying float up;
+void main(){float x=surf.x,y=surf.y;vec3 c=color.rgb;
+if(flagId>-.5){
+if(flagId<.5){c=mod(floor((y+1.)*6.5),2.)<1.?vec3(.7,.1,.2):vec3(1.);if(x<-.05&&y>0.)c=vec3(.15,.2,.5);}
+else if(flagId<1.5){c=y>.33?vec3(1.,.6,.2):(y<-.33?vec3(.07,.53,.03):vec3(1.));float r=length(vec2(x,y));if(r>.1&&r<.19)c=vec3(.05,.15,.6);}
+else if(flagId<2.5){c=abs(x)>.33?vec3(0.,.53,.32):vec3(1.);}
+else if(flagId<3.5){c=y>0.?vec3(0.,.34,.72):vec3(1.,.84,0.);}
+else if(flagId<4.5){c=y>0.?vec3(1.):vec3(.86,.08,.24);}
+else if(flagId<5.5){c=x<-.33?vec3(0.,.33,.64):(x>.33?vec3(.94,.25,.2):vec3(1.));}
+else if(flagId<6.5){c=abs(y)>.5?vec3(.67,.08,.1):vec3(.95,.75,0.);}
+else if(flagId<7.5){c=y>.33?vec3(.05):(y<-.33?vec3(1.,.8,.07):vec3(.87,0.,0.));}
+else if(flagId<8.5){c=vec3(.0,.61,.23);if(abs(x)+abs(y)<.72)c=vec3(1.,.85,0.);if(length(vec2(x,y))<.22)c=vec3(.0,.15,.45);}
+else if(flagId<9.5){c=abs(y)>.33?vec3(.45,.67,.87):vec3(1.);}
+else if(flagId<10.5){c=x<-.2?vec3(0.,.4,.2):vec3(.9,.0,.1);}
+else if(flagId<11.5){c=vec3(1.);if(length(vec2(x,y))<.3)c=vec3(.74,.0,.16);}
+else if(flagId<12.5){c=vec3(1.);if(length(vec2(x,y))<.28)c=y>0.?vec3(.8,.12,.2):vec3(.0,.2,.55);}
+else if(flagId<13.5){c=x<-.33?vec3(0.,.4,.28):(x>.33?vec3(.8,.05,.12):vec3(1.));}
+else if(flagId<14.5){c=abs(x)>.5?vec3(.85,.02,.12):vec3(1.);}
+else{c=x<-.33?vec3(0.,.57,.3):(x>.33?vec3(.8,.12,.18):vec3(1.));}
+}else if(flagId<-2.5){c=up>.5?c:vec3(.1,.42,.52);}else if(flagId<-1.5&&up>.9)c=vec3(.97);
+gl_FragColor=vec4(c*light,color.a);}`;
+function shader(t,s){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw gl.getShaderInfoLog(o);return o}
+const prog=gl.createProgram();gl.attachShader(prog,shader(gl.VERTEX_SHADER,vs));gl.attachShader(prog,shader(gl.FRAGMENT_SHADER,fs));gl.linkProgram(prog);gl.useProgram(prog);
+const loc={p:gl.getAttribLocation(prog,'p'),n:gl.getAttribLocation(prog,'n'),mvp:gl.getUniformLocation(prog,'mvp'),model:gl.getUniformLocation(prog,'model'),rot:gl.getUniformLocation(prog,'rot'),color:gl.getUniformLocation(prog,'color'),flagId:gl.getUniformLocation(prog,'flagId')};
+gl.enableVertexAttribArray(loc.p);gl.enableVertexAttribArray(loc.n);
+gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+function meshData(pos,norm,idx){const m={};m.pb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,m.pb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(pos),gl.STATIC_DRAW);m.nb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,m.nb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(norm),gl.STATIC_DRAW);m.ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(idx),gl.STATIC_DRAW);m.count=idx.length;return m}
+function sphere(rad,lat,lon){const p=[],n=[],idx=[];for(let y=0;y<=lat;y++){const v=y/lat*Math.PI;for(let x=0;x<=lon;x++){const u=x/lon*Math.PI*2,X=Math.sin(v)*Math.cos(u),Y=Math.sin(v)*Math.sin(u),Z=Math.cos(v);p.push(X*rad,Y*rad,Z*rad);n.push(X,Y,Z)}}for(let y=0;y<lat;y++)for(let x=0;x<lon;x++){const a=y*(lon+1)+x,b=a+lon+1;idx.push(a,b,a+1,b,b+1,a+1)}return meshData(p,n,idx)}
+function boxMesh(){const p=[],n=[],idx=[];const F=[[[0,0,1],[[-.5,-.5,.5],[.5,-.5,.5],[.5,.5,.5],[-.5,.5,.5]]],[[0,0,-1],[[.5,-.5,-.5],[-.5,-.5,-.5],[-.5,.5,-.5],[.5,.5,-.5]]],[[1,0,0],[[.5,-.5,.5],[.5,-.5,-.5],[.5,.5,-.5],[.5,.5,.5]]],[[-1,0,0],[[-.5,-.5,-.5],[-.5,-.5,.5],[-.5,.5,.5],[-.5,.5,-.5]]],[[0,1,0],[[-.5,.5,.5],[.5,.5,.5],[.5,.5,-.5],[-.5,.5,-.5]]],[[0,-1,0],[[-.5,-.5,-.5],[.5,-.5,-.5],[.5,-.5,.5],[-.5,-.5,.5]]]];F.forEach(f=>{const b=p.length/3;f[1].forEach(v=>{p.push(...v);n.push(...f[0])});idx.push(b,b+1,b+2,b,b+2,b+3)});return meshData(p,n,idx)}
+function cylMesh(N){const p=[],n=[],idx=[];for(let i=0;i<=N;i++){const a=i/N*Math.PI*2,c=Math.cos(a),s=Math.sin(a);p.push(c*.5,s*.5,0,c*.5,s*.5,1);n.push(c,s,0,c,s,0)}for(let i=0;i<N;i++){const a=i*2;idx.push(a,a+1,a+2,a+1,a+3,a+2)}const cb=p.length/3;p.push(0,0,1);n.push(0,0,1);for(let i=0;i<=N;i++){const a=i/N*Math.PI*2;p.push(Math.cos(a)*.5,Math.sin(a)*.5,1);n.push(0,0,1)}for(let i=0;i<N;i++)idx.push(cb,cb+1+i,cb+2+i);return meshData(p,n,idx)}
+const sm=sphere(.5,16,24),bm=boxMesh(),cm=cylMesh(16);
+const mat4=()=>new Float32Array(16),identity=()=>{const m=mat4();m[0]=m[5]=m[10]=m[15]=1;return m};
+function multiply(a,b){const o=mat4();for(let c=0;c<4;c++)for(let r=0;r<4;r++)o[c*4+r]=a[r]*b[c*4]+a[4+r]*b[c*4+1]+a[8+r]*b[c*4+2]+a[12+r]*b[c*4+3];return o}
+function perspective(fov,asp,nr,fr){const f=1/Math.tan(fov/2),o=mat4();o[0]=f/asp;o[5]=f;o[10]=(fr+nr)/(nr-fr);o[11]=-1;o[14]=2*fr*nr/(nr-fr);return o}
+const sub=(a,b)=>a.map((v,i)=>v-b[i]),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],norm=a=>{const l=Math.hypot(...a)||1;return a.map(v=>v/l)};
+function lookAt(eye,ctr,up){const z=norm(sub(eye,ctr)),x=norm(cross(up,z)),y=cross(z,x),o=identity();o[0]=x[0];o[1]=y[0];o[2]=z[0];o[4]=x[1];o[5]=y[1];o[6]=z[1];o[8]=x[2];o[9]=y[2];o[10]=z[2];o[12]=-dot(x,eye);o[13]=-dot(y,eye);o[14]=-dot(z,eye);return o}
+function modelMatrix(pos,sc,rz){const c=Math.cos(rz),s=Math.sin(rz),m=identity();m[0]=c*sc[0];m[1]=s*sc[0];m[4]=-s*sc[1];m[5]=c*sc[1];m[10]=sc[2];m[12]=pos[0];m[13]=pos[1];m[14]=pos[2];return m}
+const I3=new Float32Array([1,0,0,0,1,0,0,0,1]);
+function draw(mesh,pos,sc,col,VP,rz=0,flag=-1,rot=I3){const M=modelMatrix(pos,sc,rz);gl.uniformMatrix4fv(loc.model,false,M);gl.uniformMatrix4fv(loc.mvp,false,multiply(VP,M));gl.uniformMatrix3fv(loc.rot,false,rot);gl.uniform4fv(loc.color,col);gl.uniform1f(loc.flagId,flag);gl.bindBuffer(gl.ARRAY_BUFFER,mesh.pb);gl.vertexAttribPointer(loc.p,3,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ARRAY_BUFFER,mesh.nb);gl.vertexAttribPointer(loc.n,3,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,mesh.ib);gl.drawElements(gl.TRIANGLES,mesh.count,gl.UNSIGNED_SHORT,0)}
+const COL={floor:[.43,.56,.76,1],navy:[.07,.11,.22,1],wall:[.66,.68,.72,1],ledge:[.82,.83,.86,1],shadow:[.05,.1,.25,.17],white:[.96,.96,.96,1],black:[.1,.1,.12,1],green:[.62,.74,.42,1],cream:[.93,.9,.74,1],purple:[.52,.5,.85,1],plate:[.86,.94,.98,1],pink:[.95,.72,.72,1],mint:[.74,.92,.85,1],lblue:[.62,.78,.92,1],peach:[.96,.76,.68,1],blue:[.55,.65,.92,1],yellow:[.9,.75,.25,1],cyan:[.35,.65,.85,1]};const EN=['USA','INDIA','NIGERIA','UKRAINE','POLAND','FRANCE','SPAIN','GERMANY','BRAZIL','ARGENTINA','PORTUGAL','JAPAN','S. KOREA','MEXICO','CANADA','ITALY'];
+// ===== países (ordem = id da bandeira no shader) =====
+const countries=[
+['EUA','linear-gradient(#3c3b6e,#3c3b6e) 0 0/48% 54% no-repeat,repeating-linear-gradient(180deg,#b22234 0 14.28%,#fff 14.28% 28.57%)'],
+['Índia','radial-gradient(circle,transparent 0 13%,#0a2a8a 13% 18%,transparent 19%),linear-gradient(#ff9933 33%,#fff 33% 66%,#138808 66%)'],
+['Nigéria','linear-gradient(90deg,#008751 33%,#fff 33% 66%,#008751 66%)'],
+['Ucrânia','linear-gradient(#0057b7 50%,#ffd700 50%)'],
+['Polônia','linear-gradient(#fff 50%,#dc143c 50%)'],
+['França','linear-gradient(90deg,#0055a4 33%,#fff 33% 66%,#ef4135 66%)'],
+['Espanha','linear-gradient(#aa151b 25%,#f1bf00 25% 75%,#aa151b 75%)'],
+['Alemanha','linear-gradient(#000 33%,#dd0000 33% 66%,#ffce00 66%)'],
+['Brasil','radial-gradient(circle,#002776 0 18%,transparent 19%),conic-gradient(from 45deg at 50% 50%,#ffdf00 0 25%,transparent 25% 75%,#ffdf00 75%),#009b3a'],
+['Argentina','linear-gradient(#74acdf 33%,#fff 33% 66%,#74acdf 66%)'],
+['Portugal','linear-gradient(90deg,#006600 40%,#ff0000 40%)'],
+['Japão','radial-gradient(circle,#bc002d 0 25%,transparent 26%),#fff'],
+['Coreia do Sul','radial-gradient(ellipse at 50% 50%,#cd2e3a 0 18%,#0047a0 19% 30%,transparent 31%),#fff'],
+['México','linear-gradient(90deg,#006847 33%,#fff 33% 66%,#ce1126 66%)'],
+['Canadá','linear-gradient(90deg,#d80621 25%,#fff 25% 75%,#d80621 75%)'],
+['Itália','linear-gradient(90deg,#009246 33%,#fff 33% 66%,#ce2b37 66%)']];
+// ===== pista =====
+const WALL=3.8,R=.5,PR=.22,G=5,VMAX=4.5;
+const pegs=[],segs=[];let cur=0;
+function seg(x1,y1,x2,y2,r,h,col,flag,cap){const s={a:[x1,y1],b:[x2,y2],r,h,col,flag:flag||-1,cap:cap||0};segs.push(s);return s}
+function geo(s){const dx=s.b[0]-s.a[0],dy=s.b[1]-s.a[1];return{len:Math.hypot(dx,dy),ang:Math.atan2(dy,dx),m:(s.a[1]+s.b[1])/2,x:(s.a[0]+s.b[0])/2}}
+// largada: uma única plataforma larga para todas as bolinhas
+const sh1=seg(-3.65,2.65,3.65,1.35,.18,1.3,COL.cream),sh2=sh1;cur=-4;
+const g1=seg(1,1.72,1,4.4,.15,1.4,COL.pink),g2=seg(-1,-.65,-1,1.9,.15,1.4,COL.pink);
+// As antigas travas atravessavam a área de largada e prendiam as bolinhas.
+segs.splice(segs.indexOf(g1),1);segs.splice(segs.indexOf(g2),1);
+function zig(c,col){seg(-3.8,c,2.3,c-1,.22,1,col);seg(3.8,c-3.4,-2.3,c-4.4,.22,1,col);seg(-3.8,c-6.8,2.3,c-7.8,.22,1,col)}
+function pegField(n){const y0=cur-1;for(let k=0;k<n;k++){const y=y0-k*1.7;if(k%2===0){[-2,0,2].forEach(x=>pegs.push([x,y]));seg(-WALL,y+.55,-3.05,y-.3,.28,.98,COL.navy,-1,1);seg(WALL,y+.55,3.05,y-.3,.28,.98,COL.navy,-1,1)}else[-1,1].forEach(x=>pegs.push([x,y]))}cur=y0-n*1.7-1}
+zig(cur,COL.green);cur-=10;
+pegField(14);
+function funnel(c,col,ch){[[-3.8,-.85],[3.8,.85]].forEach(([x,x2])=>{seg(x,c,x2,c-2.8,.14,1.5,col,-3);seg(x2,c-2.8,x2,c-2.8-ch,.14,1.5,col,-3)});return c-2.8-ch}
+{const c=cur;seg(-3.8,c,-1.2,c-.5,.22,1,COL.pink);seg(3.8,c-.3,.5,c-.9,.22,1,COL.pink);seg(3.8,c-4.2,-2.3,c-5.2,.18,1.3,COL.peach);cur=funnel(c-8.5,COL.lblue,2.4)-3}
+// funil branco + gangorra em T + rampas roxas em V
+{const c=cur,P=COL.plate;[[-3.8,-.85],[3.8,.85]].forEach(([x,x2])=>{seg(x,c,x2,c-2.8,.12,1.6,P,-3);seg(x2,c-2.8,x2,c-5.6,.12,1.6,P,-3)});cur=c-8.4}
+const Ty=cur,Tb=seg(-2.6,Ty,2.6,Ty,.12,1.3,COL.plate,-3),Ts=seg(0,Ty,0,Ty-1.4,.12,1.3,COL.plate,-3);
+function updateT(t){const an=Math.sin(t*1.2)*.4,c=Math.cos(an),s=Math.sin(an),L=2.5;Tb.a=[-L*c,Ty-L*s];Tb.b=[L*c,Ty+L*s];Tb.lo=Ts.lo=Ty-4;Tb.hi=Ts.hi=Ty+4;const o=Math.min(4,t*5);g1.a[1]=1.72+o;g1.b[1]=4.4+o;g2.a[1]=-.65+o;g2.b[1]=1.9+o;[g1,g2].forEach(g=>{g.lo=-6;g.hi=12});updateF(t)}
+function updateF(t){[Fl,Fr].forEach((f,i)=>{const tw=i?-1:1,al=-.5+.18*Math.sin(t*1.4+i*1.7),dx=tw*Math.cos(al),dy=Math.sin(al),px=-tw*2.7;f.a=[px-dx*1.1,Fc-dy*1.1];f.b=[px+dx*1.9,Fc+dy*1.9];f.lo=Fc-5;f.hi=Fc+5})}
+cur=Ty-3.5;
+{const c=cur;seg(-3.8,c,-.85,c-2.4,.25,1.2,COL.purple);seg(3.8,c,.85,c-2.4,.25,1.2,COL.purple);cur=c-5}
+// prateleiras menta + rampa azul
+{const c=cur-1;seg(-3.8,c,-1.5,c-.4,.15,1,COL.mint);seg(.2,c-.3,2.4,c-.8,.15,1,COL.mint);seg(3.8,c-5.5,-2.3,c-6.5,.2,1.2,COL.lblue);cur=c-9}
+// prateleira roxa + pinos
+{const c=cur;seg(3.8,c,-2.3,c-1,.22,1.2,COL.purple);cur=c-4}
+pegField(12);
+// reta final: pilares, flippers, prateleiras, rampa de chegada
+const Fc=cur-5,Fl=seg(0,0,1,0,.2,1.2,COL.peach),Fr=seg(0,0,1,0,.2,1.2,COL.peach);
+seg(-1.9,Fc+3.2,-1.9,Fc+3.19,.55,1.3,COL.yellow,-1,2);seg(1.9,Fc+3.2,1.9,Fc+3.19,.55,1.3,COL.cyan,-1,2);
+seg(-2.7,Fc,-2.7,Fc-.01,.28,1.3,COL.ledge,-1,2);seg(2.7,Fc,2.7,Fc-.01,.28,1.3,COL.ledge,-1,2);
+seg(-.2,Fc-4.1,-2.3,Fc-4.6,.15,1,COL.cyan);seg(3.8,Fc-3.6,1.4,Fc-4.05,.15,1,COL.cyan);
+seg(-3.8,Fc-7.5,2.4,Fc-8.5,.2,1.2,COL.blue);
+seg(3.8,Fc-12,-3.8,Fc-13.2,.25,1.3,COL.purple);
+const LEN=-(Fc-10.2);
+segs.forEach(s=>{if(s.lo===undefined){s.lo=Math.min(s.a[1],s.b[1])-R-s.r-.2;s.hi=Math.max(s.a[1],s.b[1])+R+s.r+.2}});updateT(0);
+// ===== estado =====
+let balls=[],active=[],state='ready',elapsed=0,order=[],camY=-1.2,need=4,els={};
+let tournamentRound=0,groups=[],groupIndex=0,roundWinners=[];
+const roundNames=['ROUND OF 16','QUARTER-FINALS','SEMI-FINALS','GRAND FINAL'];
+const $=id=>document.getElementById(id);
+function makeGroups(ids,size){const out=[];for(let i=0;i<ids.length;i+=size)out.push(ids.slice(i,i+size));return out}
+function startTournament(){tournamentRound=0;groups=[countries.slice(0,8).map((_,i)=>i),countries.slice(8,16).map((_,i)=>i+8)];groupIndex=0;roundWinners=[];active=groups[0].slice();$('next').textContent='Próxima corrida';reset()}
+function advanceTournament(){roundWinners.push(...window._adv);if(groupIndex+1<groups.length){groupIndex++;active=groups[groupIndex].slice();reset();return}
+ if(tournamentRound===3){return}
+ tournamentRound++;const size=tournamentRound===1?4:2;groups=makeGroups(roundWinners,size);roundWinners=[];groupIndex=0;active=groups[0].slice();reset()}
+function reset(){const n=active.length;need=n>4?n/2:1;
+ $('title').textContent='WORLD CUP · '+roundNames[tournamentRound]+' · '+(groupIndex+1)+'/'+groups.length;
+ $('sub').textContent=n+' COUNTRIES · '+(tournamentRound===3?'WINNER TAKES THE CUP':need+' ADVANCE');
+ const ids=active.slice().sort(()=>Math.random()-.5);
+ balls=ids.map((id,i)=>{const s=sh1,x=-3.25+i*(6.5/Math.max(1,n-1)),u=(x-s.a[0])/(s.b[0]-s.a[0]),y=s.a[1]+(s.b[1]-s.a[1])*u+s.r+R+.04;
+  return{id,p:[x,y],v:[0,0],R:[1,0,0,0,1,0,0,0,1],fin:false}});
+ $('flags').innerHTML='';els={};
+ active.forEach(id=>{const d=document.createElement('div');d.className='f';d.innerHTML='<i style="background:'+countries[id][1]+'"></i><b></b>';$('flags').appendChild(d);els[id]=d});
+ state='ready';elapsed=0;order=[];camY=-.9;updateT(0);$('msg').style.display='none';$('start').textContent='Começar corrida';updateRank()}
+function ranking(){return balls.slice().sort((a,b)=>{if(a.fin&&b.fin)return order.indexOf(a)-order.indexOf(b);if(a.fin)return -1;if(b.fin)return 1;return a.p[1]-b.p[1]})}
+function updateRank(){const n=balls.length,sl=100/n;ranking().forEach((b,i)=>{const e=els[b.id];e.style.left=(i*sl+(sl-11.2)/2)+'%';e.lastChild.textContent=i+1})}
+function bounce(b,nx,ny,e){const vn=b.v[0]*nx+b.v[1]*ny;if(vn<0){b.v[0]-=(1+e)*vn*nx;b.v[1]-=(1+e)*vn*ny;if(vn<-.5)b.v[0]+=(Math.random()-.5)*.3}}
+function hitCircle(b,cx,cy,rad,e){const dx=b.p[0]-cx,dy=b.p[1]-cy,d=Math.hypot(dx,dy);if(d<rad&&d>1e-4){const nx=dx/d,ny=dy/d;b.p[0]+=nx*(rad-d);b.p[1]+=ny*(rad-d);bounce(b,nx,ny,e)}}
+function hitSeg(b,a,c,rad){const ax=c[0]-a[0],ay=c[1]-a[1],t=Math.max(0,Math.min(1,((b.p[0]-a[0])*ax+(b.p[1]-a[1])*ay)/(ax*ax+ay*ay)));hitCircle(b,a[0]+ax*t,a[1]+ay*t,rad,.5)}
+function step(dt){elapsed+=dt;updateT(elapsed);
+ balls.forEach(b=>{
+  if(state==='run'&&!b.fin&&b.p[0]>-3.8&&b.p[0]<3.8&&b.p[1]>0.7&&b.p[1]<3.8){b.v[0]+=0.95*dt}
+  b.v[1]-=G*dt;if(b.fin)b.v[0]*=.985;
+  const s=Math.hypot(b.v[0],b.v[1]);if(s>VMAX){b.v[0]*=VMAX/s;b.v[1]*=VMAX/s}
+  if(!b.fin&&s<.15)b.v[0]+=(Math.random()-.5)*.4;
+  if(!b.fin){b.tm=(b.tm||0)+dt;if(!b.q)b.q=b.p.slice();if(b.tm>1.35){if(elapsed>1&&Math.hypot(b.p[0]-b.q[0],b.p[1]-b.q[1])<.48){b.kk=(b.kk||0)+1;const dr=b.p[0]>0?-1:1;b.v[0]=dr*(1.8+Math.random()*1.1);b.v[1]=2.1+Math.random()*.8;b.p[0]+=dr*.12;b.p[1]+=.16}b.q=b.p.slice();b.tm=0}}
+  b.p[0]+=b.v[0]*dt;b.p[1]+=b.v[1]*dt;
+  const lim=WALL-R;if(b.p[0]<-lim){b.p[0]=-lim;b.v[0]=Math.abs(b.v[0])*.5}if(b.p[0]>lim){b.p[0]=lim;b.v[0]=-Math.abs(b.v[0])*.5}
+  if(b.p[1]>3.4){b.p[1]=3.4;b.v[1]=-Math.abs(b.v[1])*.4}
+  if(b.p[1]<-LEN-7.4){b.p[1]=-LEN-7.4;b.v[1]=0}
+  for(const q of pegs){if(Math.abs(q[1]-b.p[1])<1.2)hitCircle(b,q[0],q[1],R+PR,.55)}
+  for(const s of segs){if(s===sh1&&state==='run'&&elapsed>.22)continue;if(b.p[1]<s.hi&&b.p[1]>s.lo)hitSeg(b,s.a,s.b,R+s.r)}
+  if(!b.fin&&b.p[1]<-LEN){b.fin=true;b.t=elapsed;order.push(b)}
+ });
+ for(let i=0;i<balls.length;i++)for(let j=i+1;j<balls.length;j++){const a=balls[i],b=balls[j];let dx=b.p[0]-a.p[0],dy=b.p[1]-a.p[1],d=Math.hypot(dx,dy);if(d<2*R&&d>1e-4){dx/=d;dy/=d;const ov=2*R-d;a.p[0]-=dx*ov*.5;a.p[1]-=dy*ov*.5;b.p[0]+=dx*ov*.5;b.p[1]+=dy*ov*.5;const vn=(b.v[0]-a.v[0])*dx+(b.v[1]-a.v[1])*dy;if(vn<0){const j2=-(1.8)*vn/2;a.v[0]-=j2*dx;a.v[1]-=j2*dy;b.v[0]+=j2*dx;b.v[1]+=j2*dy}}}
+ // rolagem: gira a bandeira conforme a velocidade
+ balls.forEach(b=>{const s=Math.hypot(b.v[0],b.v[1]);if(s<.01)return;const th=s*dt/R,kx=-b.v[1]/s,ky=b.v[0]/s,c=Math.cos(th),sn=Math.sin(th),t=1-c;
+  const Q=[t*kx*kx+c,t*kx*ky,sn*ky,t*kx*ky,t*ky*ky+c,-sn*kx,-sn*ky,sn*kx,c],o=new Array(9);
+  for(let i=0;i<3;i++)for(let j=0;j<3;j++)o[i*3+j]=Q[i*3]*b.R[j]+Q[i*3+1]*b.R[3+j]+Q[i*3+2]*b.R[6+j];b.R=o});
+ if(order.length>=need||elapsed>110)endRace();
+}
+function endRace(){if(state!=='run')return;state='done';
+ if(order.length<need)ranking().forEach(b=>{if(!order.includes(b))order.push(b)});
+ const names=order.slice(0,need).map(b=>countries[b.id][0]);window._adv=order.slice(0,need).map(b=>b.id);
+ const m=$('msg');cardShow(names);return;m.innerHTML=active.length>4?'AVANÇAM PARA A FINAL<br><span style="color:#f2b705">'+names.join(' · ')+'</span><br><small>Toque em Próxima rodada</small>':'🏆 CAMPEÃO<br><span style="color:#f2b705">'+names[0]+'</span><br><small>Toque em Reiniciar</small>';m.style.display='flex'}
+// ===== render =====
+function render(){const w=canvas.clientWidth,h=canvas.clientHeight;if(canvas.width!==Math.floor(w*devicePixelRatio)||canvas.height!==Math.floor(h*devicePixelRatio)){canvas.width=Math.floor(w*devicePixelRatio);canvas.height=Math.floor(h*devicePixelRatio)}
+ gl.viewport(0,0,canvas.width,canvas.height);gl.clearColor(.43,.54,.71,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+ const asp=w/h,fov=.95,dist=4.7/(Math.tan(fov/2)*asp);
+ const VP=multiply(perspective(fov,asp,.1,80),pov?lookAt(pov.e,pov.c,pov.u):lookAt([0,camY,dist],[0,camY,0],[0,1,0]));
+ const near=y=>Math.abs(y-camY)<10;
+ const top=4,bot=-LEN-8;
+ draw(bm,[0,(top+bot)/2,-.25],[13,top-bot,.5],COL.floor,VP);
+ draw(bm,[-WALL-.45,(top+bot)/2,.65],[.9,top-bot,1.3],COL.wall,VP);draw(bm,[WALL+.45,(top+bot)/2,.65],[.9,top-bot,1.3],COL.wall,VP);
+ draw(bm,[-WALL-1.4,(top+bot)/2,.05],[1.0,top-bot,.1],COL.ledge,VP);draw(bm,[WALL+1.4,(top+bot)/2,.05],[1.0,top-bot,.1],COL.ledge,VP);
+ draw(bm,[0,top+.3,.65],[9,.6,1.3],COL.wall,VP);draw(bm,[0,bot-.3,.65],[9,.6,1.3],COL.wall,VP);
+ // linha de chegada
+ for(let r=0;r<2;r++)for(let c=0;c<14;c++){const y=-LEN-r*.55;if(near(y))draw(bm,[-3.85+(c+.5)*.55,y,.012],[.55,.55,.02],(r+c)%2?COL.black:COL.white,VP)}
+ // sombras
+ pegs.forEach(q=>{if(near(q[1]))draw(bm,[q[0]-.4,q[1]-.7,.02],[.3,1.5,.01],COL.shadow,VP,-.45)});
+ segs.forEach(s=>{const g=geo(s);if(near(g.m))draw(bm,[g.x-.4,g.m-.7,.02],[g.len+2*s.r,2*s.r+.2,.01],COL.shadow,VP,g.ang)});
+ balls.forEach(b=>draw(sm,[b.p[0]-.3,b.p[1]-.45,.02],[1,1,.02],[.05,.1,.25,.22],VP));
+ // pinos (topo branco) e cunhas laterais
+ pegs.forEach(q=>{if(near(q[1]))draw(cm,[q[0],q[1],0],[.44,.44,1.2],COL.navy,VP,0,-2)});
+ segs.forEach(s=>{const g=geo(s);if(!near(g.m))return;if(s.cap!==2)draw(bm,[g.x,g.m,s.h/2],[g.len+2*s.r,2*s.r,s.h],s.col,VP,g.ang,s.flag);if(s.cap){const e=s.cap===2?s.a:s.b;draw(cm,[e[0],e[1],0],[2*s.r,2*s.r,s.h+.02],s.col,VP,0,-2)}});
+ balls.forEach(b=>draw(sm,[b.p[0],b.p[1],R],[1,1,1],COL.white,VP,0,b.id,new Float32Array(b.R)));
+}
+let cdKey='',cdT=0,endT=0;function cdShow(h){if(h!==cdKey){cdKey=h;const e=$('cd');e.innerHTML=h;e.style.display=h?'flex':'none'}}
+function cardShow(names){const w=order[0],m=$('msg');els[w.id].classList.add('win');endT=elapsed;const final=tournamentRound===3;m.innerHTML='<div class="card"><i style="background:'+countries[w.id][1]+'"></i><h2>'+(final?'WORLD CHAMPION!':EN[w.id]+' WINS!')+'</h2><p>'+(w.t||elapsed).toFixed(2)+'s</p><small>'+(final?'CAMPEÃO DO WORLD CUP': 'AVANÇAM: '+names.join(' · '))+'</small></div>';m.style.display='flex';$('next').textContent=final?'Novo campeonato':'Próxima corrida'}
+let last=0,povId=null,forcePov=false,fd=[1,-.3],dirX=1,pov=null,pillKey='';
+function loop(t){const dt=Math.min((t-last)/1000||0,.033);last=t;
+ if(state==='count'){cdT+=dt;if(cdT>=3){state='run';elapsed=0;balls.forEach(b=>{b.v[1]=-1.35;b.v[0]+=(Math.random()-.5)*.28});$('start').textContent='Correndo…'}}
+ if(state==='run'||(state==='done'&&elapsed<endT+4)){step(dt/2);step(dt/2)}
+ cdShow(state==='count'?'<b>'+Math.ceil(3-cdT)+'</b><span>PICK YOUR COUNTRY!</span>':(state==='run'&&elapsed<.9?'<b>GO!</b>':''));
+ const rk=ranking(),lead=rk[0];
+ const want=state==='run'&&(forcePov||(elapsed%22>7&&elapsed%22<13));pov=null;
+ if(want){let pb=balls.find(b=>b.id===povId&&!b.fin);if(!pb){const c=rk.filter(b=>!b.fin);pb=c[Math.floor(Math.random()*Math.min(3,c.length))]||lead;povId=pb.id}
+  if(Math.abs(pb.v[0])>.4)dirX=Math.sign(pb.v[0]);const k=Math.min(1,dt*3);fd[0]+=(dirX-fd[0])*k;fd[1]+=(-.3-fd[1])*k;const l=Math.hypot(fd[0],fd[1]),fx=fd[0]/l,fy=fd[1]/l;
+  pov={e:[pb.p[0]-fx*2.4,pb.p[1]-fy*2.4+1.1,1.5],c:[pb.p[0]+fx*1.2,pb.p[1]+fy*1.2,.4],u:[0,1,0]};camY=pb.p[1]}
+ else{povId=null;if(lead){const tg=Math.max(-LEN-5,Math.min(-.9,lead.p[1]-1.2));camY+=(tg-camY)*Math.min(1,dt*5)}}
+ const fsx=state==='run'&&lead&&lead.p[1]<-LEN+30,key=pov?'p'+povId:(fsx?'f':'');if(key!==pillKey){pillKey=key;const p=$('pill');p.className=key==='f'?'gold':'';if(pov){p.innerHTML='<i style="background:'+countries[povId][1]+'"></i>POV: '+EN[povId];p.style.display='flex'}else if(fsx){p.innerHTML='FINAL STRETCH';p.style.display='flex'}else p.style.display='none'}
+ if(state==='run')updateRank();render();requestAnimationFrame(loop)}
+$('start').onclick=()=>{if(state==='ready'){state='count';cdT=0;$('start').textContent='Prepare-se…'}};
+$('cam').onclick=()=>{forcePov=!forcePov;$('cam').textContent='Câmera: '+(forcePov?'POV':'auto')};
+$('reset').onclick=()=>startTournament();
+$('next').onclick=()=>{if(state==='done'){if(tournamentRound===3)startTournament();else advanceTournament()}};
+startTournament();requestAnimationFrame(loop);
+})();
+</script></body></html>
